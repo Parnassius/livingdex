@@ -5,8 +5,8 @@
       "PKHeX.Core": {
         "type": "Direct",
         "requested": "[*, )",
-        "resolved": "26.10.18",
-        "contentHash": "WjN9C13YCHk9hOL3RtLdPLAEYH+/YsB8Bx+RXoiACpS4UEig5fAmcp0N0ttjbVqHtjzzTbzgyY5aGTAbYNnWGw=="
+        "resolved": "26.12.2",
+        "contentHash": "5tZUYkA9oY6vJtWiXdAnI/YIywqJNytxXR/5sOdd/dRLh3fCC6rmqquZQy/DjI809X6+LZJjvvQpXRF87L4nTg=="
       }
     }
   }
