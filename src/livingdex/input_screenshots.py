@@ -4,7 +4,6 @@ import json
 import math
 import shutil
 from abc import abstractmethod
-from collections import defaultdict
 from contextlib import suppress
 from pathlib import Path
 from threading import Event
@@ -71,7 +70,7 @@ class InputScreenshots:
                 )
 
             if all(box_sprites):
-                f.unlink()
+                pass  # f.unlink()
 
         if self.unnamed_path.is_dir() and not any(self.input_path.glob("*.jpg")):
             shutil.rmtree(self.unnamed_path)
@@ -165,7 +164,9 @@ class SingleSprites(BaseSprites):
             if distance is not None:
                 matching[key] = distance
         if matching:
-            return min(matching.keys(), key=lambda x: matching[x])
+            res = min(matching.keys(), key=lambda x: matching[x])
+            print(f"{self.dir_name}: found {res} with distance {matching[res]}")
+            return res
 
         self.unnamed_sprites_path.mkdir(parents=True, exist_ok=True)
         im.save(self.unnamed_sprites_path / f"{name}.png")
@@ -205,29 +206,35 @@ class BoxSprites(BaseSprites):
     box_rows = 5
     box_cols = 6
 
-    sprite_coords = (684, 128, 760, 204)
+    sprite_coords = (684, 128, 1220, 508)
     sprite_empty_max_distance = 1024
     sprite_max_distance = 4096
 
-    offset_x = 92
-    offset_y = 76
+    sprite_width = 76
+    sprite_height = 76
+    offset_x = 16
+    offset_y = 0
 
     @functools.cached_property
-    def sprites(self) -> dict[tuple[int, int, int], list[ImageFile.ImageFile]]:
-        sprites = defaultdict[tuple[int, int, int], list[ImageFile.ImageFile]](list)
+    def sprites(
+        self,
+    ) -> dict[tuple[int, int, int], tuple[str, list[ImageFile.ImageFile]]]:
+        sprites: dict[tuple[int, int, int], tuple[str, list[ImageFile.ImageFile]]] = {}
         for f in self.sprites_path.glob("*.png"):
-            if key := self._get_sprite_key(f.stem):
+            if f.stem == "empty":
+                pass
+            elif key := self._get_sprite_key(f.stem):
                 with Image.open(f) as im:
                     im.load()
-                    sprites[key].append(im)
+                    if key not in sprites:
+                        sprites[key] = (f.stem, [])
+                    sprites[key][1].append(im)
             else:
                 f.unlink()
 
         return sprites
 
     def _get_sprite_key(self, name: str) -> tuple[int, int, int] | None:
-        if name == "empty":
-            return (0, 0, 0)
         if name == "egg":
             return (-1, 0, 0)
 
@@ -259,27 +266,36 @@ class BoxSprites(BaseSprites):
     def identify_all(
         self, im: Image.Image, game_icon: str, box_id: int, expected: list[PKM]
     ) -> list[tuple[int, int, int] | None]:
+        all_sprites_path = self.sprites_path / "all" / game_icon
+        all_sprites_path.mkdir(parents=True, exist_ok=True)
+        im = im.crop(self.sprite_coords)
+        im.save(all_sprites_path / f"{box_id + 1}.png")
+        with Image.open(self.sprites_path / "empty.png") as empty_im:
+            diff = ImageChops.difference(empty_im, im).convert(
+                "L", dither=Image.Dither.NONE
+            )
+        mask = Image.eval(diff, lambda x: 0 if x < 15 else 255)
+        blank = Image.eval(im, lambda x: 0)  # noqa: ARG005
+        im_masked = Image.composite(im, blank, mask)
+        im_masked.save(all_sprites_path / f"{box_id + 1}-masked.png")
+
         data = []
-        x1, y1, x2, y2 = self.sprite_coords
         for row in range(self.box_rows):
-            offset_y = self.offset_y * row
             for col in range(self.box_cols):
-                offset_x = self.offset_x * col
                 slot_id = row * self.box_cols + col
-                coords = (
-                    x1 + offset_x,
-                    y1 + offset_y,
-                    x2 + offset_x,
-                    y2 + offset_y,
-                )
+                x1 = col * (self.sprite_width + self.offset_x)
+                y1 = row * (self.sprite_height + self.offset_y)
+                x2 = x1 + self.sprite_width
+                y2 = y1 + self.sprite_height
+                coords = (x1, y1, x2, y2)
                 try:
                     expected_key = expected[slot_id].key
                 except IndexError:
                     expected_key = (0, 0, 0)
+                cropped_im = im_masked.crop(coords)
+                cropped_im.save(all_sprites_path / f"{box_id + 1}-{slot_id + 1}.png")
                 data.append(
-                    self._identify(
-                        im.crop(coords), game_icon, box_id, slot_id, expected_key
-                    )
+                    self._identify(cropped_im, game_icon, box_id, slot_id, expected_key)
                 )
 
         return data
@@ -292,31 +308,24 @@ class BoxSprites(BaseSprites):
         slot_id: int,
         expected_key: tuple[int, int, int],
     ) -> tuple[int, int, int] | None:
-        all_sprites_path = self.sprites_path / "all" / game_icon
-        all_sprites_path.mkdir(parents=True, exist_ok=True)
-        im.save(all_sprites_path / f"{box_id + 1}-{slot_id + 1}.png")
+        if all(x == (0, 0, 0) for x in im.getdata()):  # type: ignore[attr-defined]
+            return (0, 0, 0)  # empty
 
-        empty_key = (0, 0, 0)
-        if empty_key in self.sprites and any(
-            self._get_sprite_distance(im, pkm_im, self.sprite_empty_max_distance)
-            is not None
-            for pkm_im in self.sprites[empty_key]
-        ):
-            return empty_key
-
-        if (
-            expected_key
-            and expected_key in self.sprites
-            and any(
-                self._get_sprite_distance(im, pkm_im, self.sprite_max_distance)
-                is not None
-                for pkm_im in self.sprites[expected_key]
-            )
-        ):
-            return expected_key
+        if expected_key and expected_key in self.sprites:
+            name, pkm_ims = self.sprites[expected_key]
+            min_distance = self.sprite_max_distance
+            for pkm_im in pkm_ims:
+                new_distance = self._get_sprite_distance(im, pkm_im, min_distance)
+                if new_distance is not None:
+                    min_distance = new_distance
+            if min_distance < self.sprite_max_distance:
+                print(
+                    f"{self.dir_name}: found expected {name} with distance {min_distance}"
+                )
+                return expected_key
 
         matching = {}
-        for key, pkm_ims in self.sprites.items():
+        for key, (_, pkm_ims) in self.sprites.items():
             min_distance = self.sprite_max_distance * 2
             for pkm_im in pkm_ims:
                 new_distance = self._get_sprite_distance(im, pkm_im, min_distance)
@@ -326,12 +335,20 @@ class BoxSprites(BaseSprites):
                 matching[key] = min_distance
         if matching:
             best_match, best_match_distance = min(matching.items(), key=lambda x: x[1])
+            best_match_name = self.sprites[best_match][0]
             if (
                 expected_key
                 and expected_key in matching
                 and matching[expected_key] < best_match_distance * 2
             ):
+                expected_name = self.sprites[expected_key][0]
+                print(
+                    f"{self.dir_name}: found expected {expected_name} with distance {matching[expected_key]} (best match was {best_match_name} with distance {best_match_distance})"
+                )
                 return expected_key
+            print(
+                f"{self.dir_name}: found best match {best_match_name} with distance {best_match_distance}"
+            )
             return best_match
 
         self.unnamed_sprites_path.mkdir(parents=True, exist_ok=True)
