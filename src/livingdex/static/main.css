@@ -83,11 +83,11 @@ main {
       text-align: center;
       align-content: center;
       &:not(
-          :has(
-            ~ .box-content
-              > div:not(:is([data-slot-status="caught"], [data-slot-status="filler"]))
-          )
-        ) {
+        :has(
+          ~ .box-content
+            > div:not(:is([data-slot-status="caught"], [data-slot-status="filler"]))
+        )
+      ) {
         background-color: var(--background-caught);
       }
       &:has(~ .box-content > div[data-slot-status="evo"]) {
@@ -100,10 +100,10 @@ main {
         background-color: var(--background-wrong);
       }
       &:where(
-          &:has(~ .box-content > div[data-slot-status="evo"]):has(
-            ~ .box-content > div[data-slot-status="other-game"]
-          )
-        ) {
+        &:has(~ .box-content > div[data-slot-status="evo"]):has(
+          ~ .box-content > div[data-slot-status="other-game"]
+        )
+      ) {
         background-image: linear-gradient(
           to right bottom,
           var(--background-evo) calc(50% - 1px),
@@ -111,10 +111,10 @@ main {
         );
       }
       &:where(
-          &:has(~ .box-content > div[data-slot-status="evo"]):has(
-            ~ .box-content > div[data-slot-status="wrong"]
-          )
-        ) {
+        &:has(~ .box-content > div[data-slot-status="evo"]):has(
+          ~ .box-content > div[data-slot-status="wrong"]
+        )
+      ) {
         background-image: linear-gradient(
           to right bottom,
           var(--background-evo) calc(50% - 1px),
@@ -122,11 +122,11 @@ main {
         );
       }
       &:where(
-          &:has(~ .box-content > div[data-slot-status="wrong-and-other-game"]),
-          &:has(~ .box-content > div[data-slot-status="other-game"]):has(
-            ~ .box-content > div[data-slot-status="wrong"]
-          )
-        ) {
+        &:has(~ .box-content > div[data-slot-status="wrong-and-other-game"]),
+        &:has(~ .box-content > div[data-slot-status="other-game"]):has(
+          ~ .box-content > div[data-slot-status="wrong"]
+        )
+      ) {
         background-image: linear-gradient(
           to right bottom,
           var(--background-other-game) calc(50% - 1px),
@@ -134,13 +134,13 @@ main {
         );
       }
       &:where(
-          &:has(~ .box-content > div[data-slot-status="evo"]):where(
-            &:has(~ .box-content > div[data-slot-status="wrong-and-other-game"]),
-            &:has(~ .box-content > div[data-slot-status="other-game"]):has(
-              ~ .box-content > div[data-slot-status="wrong"]
-            )
+        &:has(~ .box-content > div[data-slot-status="evo"]):where(
+          &:has(~ .box-content > div[data-slot-status="wrong-and-other-game"]),
+          &:has(~ .box-content > div[data-slot-status="other-game"]):has(
+            ~ .box-content > div[data-slot-status="wrong"]
           )
-        ) {
+        )
+      ) {
         background-image: linear-gradient(
           to right bottom,
           var(--background-evo) calc(100% / 3 - 1px),
